@@ -17,9 +17,11 @@ package com.android.security.samples.playintegrityapi.core.integrity
 import com.google.android.gms.tasks.Tasks
 import com.google.android.play.core.integrity.StandardIntegrityException
 import com.google.android.play.core.integrity.StandardIntegrityManager
+import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityToken
 import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenProvider
-import com.google.android.play.core.integrity.model.IntegrityErrorCode
+import com.google.android.play.core.integrity.model.StandardIntegrityErrorCode
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -51,7 +53,7 @@ class IntegrityRepositoryImplTest {
     fun `warmUp retries on CLIENT_TRANSIENT_ERROR and eventually succeeds`() = runTest {
         val mockProvider = mock<StandardIntegrityTokenProvider>()
         val exception = mock<StandardIntegrityException>()
-        whenever(exception.errorCode).thenReturn(IntegrityErrorCode.CLIENT_TRANSIENT_ERROR)
+        whenever(exception.errorCode).thenReturn(StandardIntegrityErrorCode.CLIENT_TRANSIENT_ERROR)
         whenever(standardIntegrityManager.prepareIntegrityToken(any()))
             .thenReturn(Tasks.forException(exception))
             .thenReturn(Tasks.forException(exception))
@@ -66,7 +68,7 @@ class IntegrityRepositoryImplTest {
     @Test
     fun `warmUp fails immediately on non-transient error`() = runTest {
         val exception = mock<StandardIntegrityException>()
-        whenever(exception.errorCode).thenReturn(IntegrityErrorCode.GOOGLE_SERVER_UNAVAILABLE)
+        whenever(exception.errorCode).thenReturn(StandardIntegrityErrorCode.GOOGLE_SERVER_UNAVAILABLE)
         whenever(standardIntegrityManager.prepareIntegrityToken(any()))
             .thenReturn(Tasks.forException(exception))
 
@@ -79,7 +81,7 @@ class IntegrityRepositoryImplTest {
     @Test
     fun `warmUp gives up and fails after maxAttempts of transient errors`() = runTest {
         val exception = mock<StandardIntegrityException>()
-        whenever(exception.errorCode).thenReturn(IntegrityErrorCode.CLIENT_TRANSIENT_ERROR)
+        whenever(exception.errorCode).thenReturn(StandardIntegrityErrorCode.CLIENT_TRANSIENT_ERROR)
         whenever(standardIntegrityManager.prepareIntegrityToken(any()))
             .thenReturn(Tasks.forException(exception))
 
@@ -87,5 +89,57 @@ class IntegrityRepositoryImplTest {
 
         assertTrue(result.isFailure)
         verify(standardIntegrityManager, times(3)).prepareIntegrityToken(any())
+    }
+
+    @Test
+    fun `requestIntegrityToken retries on CLIENT_TRANSIENT_ERROR and eventually succeeds`() = runTest {
+        val mockProvider = mock<StandardIntegrityTokenProvider>()
+        val mockToken = mock<StandardIntegrityToken>()
+        val exception = mock<StandardIntegrityException>()
+        whenever(exception.errorCode).thenReturn(StandardIntegrityErrorCode.CLIENT_TRANSIENT_ERROR)
+        whenever(standardIntegrityManager.prepareIntegrityToken(any()))
+            .thenReturn(Tasks.forResult(mockProvider))
+        whenever(mockProvider.request(any()))
+            .thenReturn(Tasks.forException(exception))
+            .thenReturn(Tasks.forException(exception))
+            .thenReturn(Tasks.forResult(mockToken))
+
+        val result = repository.requestIntegrityToken("test-hash")
+
+        assertTrue(result.isSuccess)
+        assertEquals(mockToken, result.getOrNull())
+        verify(mockProvider, times(3)).request(any())
+    }
+
+    @Test
+    fun `requestIntegrityToken fails immediately on REQUEST_HASH_TOO_LONG`() = runTest {
+        val mockProvider = mock<StandardIntegrityTokenProvider>()
+        val exception = mock<StandardIntegrityException>()
+        whenever(exception.errorCode).thenReturn(StandardIntegrityErrorCode.REQUEST_HASH_TOO_LONG)
+        whenever(standardIntegrityManager.prepareIntegrityToken(any()))
+            .thenReturn(Tasks.forResult(mockProvider))
+        whenever(mockProvider.request(any()))
+            .thenReturn(Tasks.forException(exception))
+
+        val result = repository.requestIntegrityToken("test-hash")
+
+        assertTrue(result.isFailure)
+        verify(mockProvider, times(1)).request(any())
+    }
+
+    @Test
+    fun `requestIntegrityToken gives up and fails after maxAttempts of transient errors`() = runTest {
+        val mockProvider = mock<StandardIntegrityTokenProvider>()
+        val exception = mock<StandardIntegrityException>()
+        whenever(exception.errorCode).thenReturn(StandardIntegrityErrorCode.CLIENT_TRANSIENT_ERROR)
+        whenever(standardIntegrityManager.prepareIntegrityToken(any()))
+            .thenReturn(Tasks.forResult(mockProvider))
+        whenever(mockProvider.request(any()))
+            .thenReturn(Tasks.forException(exception))
+
+        val result = repository.requestIntegrityToken("test-hash")
+
+        assertTrue(result.isFailure)
+        verify(mockProvider, times(3)).request(any())
     }
 }

@@ -23,6 +23,7 @@ import com.android.security.samples.playintegrityapi.feature.bank.data.remote.Tr
 import com.android.security.samples.playintegrityapi.feature.bank.data.repository.BankRepository
 import com.google.android.play.core.integrity.StandardIntegrityException
 import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityToken
+import com.google.android.play.core.integrity.model.StandardIntegrityErrorCode
 import com.squareup.moshi.JsonAdapter
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -117,7 +118,7 @@ class SubmitSecureTransferUseCaseTest {
     @Test
     fun `invoke returns Client IntegrityError when local Play Core token generation fails`() = runTest {
         val exception = mock<StandardIntegrityException>()
-        whenever(exception.errorCode).thenReturn(-1)
+        whenever(exception.errorCode).thenReturn(StandardIntegrityErrorCode.API_NOT_AVAILABLE)
         whenever(integrityRepository.requestIntegrityToken(anyOrNull()))
             .thenReturn(Result.failure(exception))
 
